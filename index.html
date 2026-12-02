@@ -808,14 +808,49 @@
 
   $("#addFileBtn").addEventListener("click", function(){ $("#fileInput").click(); });
   $("#sampleRetryBtn").addEventListener("click", function(){ initSample(); });
-  $("#fileInput").addEventListener("change", function(e){
-    var files = Array.prototype.slice.call(e.target.files || []);
+  // 「사진 선택」 · 끌어다 놓기 · 붙여넣기가 모두 같은 길로 올라가요.
+  function addImageFiles(list){
+    var files = Array.prototype.slice.call(list || []).filter(function(f){
+      return f && /^image\//.test(f.type || "");
+    });
+    if (!files.length) return;
     var room = Math.max(MAX_FILES - state.files.length, 0);
     if (files.length > room){
       showToast(room > 0 ? ("최대 " + MAX_FILES + "장까지만 올릴 수 있어요 — " + room + "장만 추가했어요") : ("이미 " + MAX_FILES + "장이 다 찼어요 — 먼저 몇 장을 지워주세요"));
     }
     files.slice(0, room).forEach(addImageFile);
+  }
+  $("#fileInput").addEventListener("change", function(e){
+    addImageFiles(e.target.files);
     e.target.value = "";
+  });
+  function hasDraggedFiles(e){
+    var types = e.dataTransfer && e.dataTransfer.types;
+    return !!types && Array.prototype.indexOf.call(types, "Files") !== -1;
+  }
+  // 4번 화면 어디에 놓아도 브라우저가 사진을 열어 버리지 않게 막고, 사진 칸에 놓았을 때만 올려요.
+  var step4 = document.querySelector('.step[data-step="4"]');
+  step4.addEventListener("dragover", function(e){
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = e.target.closest(".upload-box") ? "copy" : "none";
+  });
+  step4.addEventListener("drop", function(e){
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    if (e.target.closest(".upload-box")) addImageFiles(e.dataTransfer.files);
+  });
+  document.addEventListener("paste", function(e){
+    if (state.step !== 4 || maskingId !== null) return;
+    var cd = e.clipboardData; if (!cd) return;
+    var imgs = [];
+    Array.prototype.forEach.call(cd.items || [], function(it){
+      if (it.kind === "file" && /^image\//.test(it.type)){ var f = it.getAsFile(); if (f) imgs.push(f); }
+    });
+    if (!imgs.length) return;
+    // 글자도 함께 복사됐다면 글자는 원래대로 칸에 들어가게 두고, 사진만 따로 올려요.
+    if (!cd.getData("text/plain")) e.preventDefault();
+    addImageFiles(imgs);
   });
   function addImageFile(file){
     var reader = new FileReader();
