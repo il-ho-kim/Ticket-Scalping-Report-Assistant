@@ -877,6 +877,21 @@
       t.addEventListener("click", function(){ openMask(f.id); });
       wrap.appendChild(t);
     });
+    placeExtractBtn();
+  }
+  // 사진을 올리면 「캡처에서 자동으로 읽기」 버튼과 진행 문구를 올린 사진 바로 아래(사진 칸 안)로 옮기고,
+  // 사진이 없으면(글만 붙여넣었거나 모두 지운 경우) 원래 자리인 「정보 확인」 바로 위로 돌려놓는다.
+  var extractHome = $("#extractStatus").nextElementSibling;
+  function placeExtractBtn(){
+    var btn = $("#extractBtn"), status = $("#extractStatus");
+    if (state.files.length){
+      var thumbs = $("#thumbs");
+      thumbs.parentNode.insertBefore(btn, thumbs.nextSibling);
+      thumbs.parentNode.insertBefore(status, btn.nextSibling);
+    } else {
+      extractHome.parentNode.insertBefore(btn, extractHome);
+      extractHome.parentNode.insertBefore(status, extractHome);
+    }
   }
   function removeImage(id){
     state.files = state.files.filter(function(f){ return f.id !== id; });
