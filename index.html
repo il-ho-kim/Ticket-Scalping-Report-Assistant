@@ -218,6 +218,9 @@
   .map-hint{ flex-shrink:0; font-size:12px; color:var(--muted); line-height:32px; }
 
   footer.ctabar{ padding:16px 16px 24px; border-top:1px solid var(--border); background:var(--bg); display:flex; flex-direction:column; gap:8px; }
+  /* 1 · 시작 화면에서만: 「신고 준비 시작하기」 버튼 줄을 화면 아래에 붙여 둔다. overflow:clip은 모서리를 hidden처럼 둥글게 자르면서 sticky를 막지 않는다 */
+  .card-shell.on-start{ overflow:clip; }
+  .card-shell.on-start footer.ctabar{ position:sticky; bottom:0; z-index:5; }
   .btn-primary{ display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:12px 24px; border-radius:9999px; border:1.5px solid var(--accent); background:var(--accent); color:var(--accent-ink); font-family:'Pretendard', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif; font-weight:700; font-size:16px; line-height:1.5; cursor:pointer; }
   .btn-primary:active:not([disabled]){ border-color:var(--accent-press); background:var(--accent-press); }
   .btn-primary[disabled]{ opacity:.45; cursor:not-allowed; }
@@ -599,6 +602,7 @@
   function showStep(n){
     state.step = n;
     $all(".step").forEach(function(s){ s.hidden = Number(s.dataset.step) !== n; });
+    document.querySelector(".card-shell").classList.toggle("on-start", n === 1);
     renderProgress();
     updateFooter();
     document.querySelector("main").scrollTop = 0;
