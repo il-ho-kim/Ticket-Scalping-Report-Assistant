@@ -526,6 +526,7 @@
             <li>채우지 못한 칸이 있으면 알려드려요. 내용을 확인하고 <b>직접 제출</b>하세요</li>
           </ol>
           <a class="bookmarklet" id="bookmarkletLink" href="javascript:void(0)" draggable="true">📎 신고 내용 채우기</a>
+          <p class="fill-note" id="bookmarkBarHelp" hidden>북마크바가 안 보이면 Ctrl+Shift+B(맥은 ⌘+Shift+B)로 연 뒤 이 버튼을 끌어다 놓으세요</p>
           <button class="code-fallback" id="copyBookmarkletCode">끌어다 놓기가 안 되면(휴대폰 등) 북마크 코드 복사하기</button>
           <button class="code-fallback" id="copyFillData">신고 내용 복사하기</button>
           <p class="fill-note">북마크에는 신고 내용이 저장되지 않아요. 성명·휴대폰·이메일·본인인증·개인정보 동의 항목은 절대 자동으로 채우지 않고, 제출 버튼도 누르지 않아요. 공식 사이트의 화면 구조가 바뀌면 일부 항목이 채워지지 않을 수 있어요 — 그럴 땐 아래 대응표로 직접 옮겨주세요.</p>
@@ -1961,6 +1962,7 @@
   // 이 화면에서 누르면 채울 곳이 없다: 실행하지 않고 저장 방법을 알려준다(끌어다 놓기는 그대로 된다)
   $("#bookmarkletLink").addEventListener("click", function(e){
     e.preventDefault();
+    $("#bookmarkBarHelp").hidden = false;   // 누르면 버튼 바로 아래에 북마크바 여는 방법이 나타나고, 사라지지 않는다
     showToast("이 버튼은 누르지 말고 북마크바로 끌어다 놓아 저장해요. 휴대폰은 [북마크 코드 복사하기]를 써요.", 4000);
   });
   $("#copyBookmarkletCode").addEventListener("click", function(){ copyText(BOOKMARKLET_HREF); });
