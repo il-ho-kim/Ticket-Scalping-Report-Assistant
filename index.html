@@ -1172,8 +1172,8 @@
   });
 
   // ---------- 공식 공연 정보(KOPIS) 확인 ----------
-  // 서버 함수(api/kopis.js)가 공연예술통합전산망을 대신 불러준다. 공식 정보와 다른 항목은
-  // 차이를 보여주기만 하고, 사용자가 [바꾸기]를 눌러야 바뀐다.
+  // 서버 함수(api/kopis.js)가 공연예술통합전산망을 대신 불러준다. 공연이 하나로 정해지면(자동으로 골랐거나 사용자가 눌렀거나)
+  // 사용자가 직접 고치지 않은 칸은 공식 정보로 바로 채우고, 직접 고친 칸은 차이만 보여주고 [바꾸기]로 남긴다.
   // status: idle | searching | ready | none | unavailable | error
   // mode: "auto"(버튼 한 번 흐름, 후보에 상세 포함) | "list"(연도+아티스트 검색, 고를 때 상세를 받음)
   var kopis = { status: "idle", mode: "auto", candidates: [], picked: null, req: 0, debug: "", message: "", query: null, queryTouched: false };
@@ -1194,7 +1194,8 @@
     renderKopis();
     // 다른 이름(티켓베이의 아티스트 영문명 등)과 공연장도 함께 보낸다: KOPIS는 정식 공연명으로 등록돼 있어 이름만으로는 못 찾는 경우가 많다
     var hints = state.listingHints || {};
-    var alt = (hints.alts || []).join(",");
+    var alt = (hints.alts || []).concat(titleAliases(title))
+      .filter(function(a, i, arr){ return a && a !== title && arr.indexOf(a) === i; }).slice(0, 3).join(",");
     fetch("api/kopis?title=" + encodeURIComponent(title) + "&date=" + encodeURIComponent(date) +
           (alt ? "&alt=" + encodeURIComponent(alt) : "") + (fieldVal("venueInput") ? "&venue=" + encodeURIComponent(fieldVal("venueInput")) : ""))
       .then(function(r){
@@ -1216,6 +1217,8 @@
           kopis.debug = "후보 " + kopis.candidates.length + "개";
           // 자동 단계에서 확실히 한 공연으로 정해지면, 사용자가 직접 고치지 않은 칸은 공식 정보로 바로 고친다
           if (auto && kopis.picked) kopis.applied = autoApplyKopis(kopis.picked);
+          // 이름으로 못 찾으면 연도 + 아티스트로 그해 공연을 한 번 더 찾는다 (하나로 정해지면 그것도 바로 채운다)
+          if (auto && !kopis.candidates.length && defaultKopisQuery()){ kopisFind({ auto: true }); return; }
         }
         renderKopis(); renderDiag();
         if (auto) reportMissing();
@@ -1227,6 +1230,16 @@
         renderKopis(); renderDiag();
         if (auto) reportMissing();
       });
+  }
+  // 중고거래 공연명에서 KOPIS를 찾을 다른 이름: "엑소카세 (EXO-KASE) 2027 -서울" → ["EXO-KASE", "엑소카세"]
+  //   괄호 안 이름(영문명 등)과, 연도·지역("- 서울")·괄호를 뺀 이름
+  function titleAliases(title){
+    var t = String(title || "");
+    var out = (t.match(/\(([^)]{2,30})\)/g) || []).map(function(x){ return x.slice(1, -1).trim(); });
+    var base = t.replace(/\([^)]*\)/g, " ").replace(/20\d{2}/g, " ").replace(/\s*-\s*[가-힣A-Za-z]{1,6}\s*$/, "")
+      .replace(/['"‘’“”<>〈〉《》\[\]]/g, " ").replace(/\s+/g, " ").trim();
+    if (base.length >= 2) out.push(base);
+    return out.filter(function(a){ return a.length >= 2 && a !== t.trim(); });
   }
   // 검색칸 기본값: 공연 일시의 연도(없으면 올해) + 아티스트 이름(판매글에서 얻은 것) 또는 공연명
   function defaultKopisQuery(){
@@ -1240,9 +1253,11 @@
     return name ? year + " " + name : "";
   }
   // 연도 + 아티스트로 그해 공연 목록 찾기 (지난 공연 포함). 고르면 상세를 받아 비교한다.
-  function kopisFind(){
-    var q = $("#kopisQuery").value.trim();
-    if (!q || !window.KopisMatch) return;
+  // opts.auto: 버튼 한 번 흐름에서 이어서 부른 것 — 검색칸 대신 기본 검색어를 쓰고, 끝나면 남은 항목을 알려준다
+  function kopisFind(opts){
+    var auto = !!(opts && opts.auto === true);
+    var q = auto ? defaultKopisQuery() : $("#kopisQuery").value.trim();
+    if (!q || !window.KopisMatch){ if (auto) reportMissing(); return; }
     var reqId = ++kopis.req;
     var date = fieldVal("showDateInput").slice(0, 10);
     kopis.status = "searching"; kopis.mode = "list"; kopis.candidates = []; kopis.picked = null; kopis.message = ""; kopis.applied = 0;
@@ -1262,19 +1277,29 @@
         kopis.status = list.length ? "ready" : "none";
         kopis.debug = "연도 검색 " + list.length + "개" + (b.total > list.length ? " (전체 " + b.total + "개)" : "");
         var only = autoPick(list, date);
-        if (only){ renderKopis(); kopisPick(only); return; }
+        if (only){ renderKopis(); kopisPick(only, { auto: auto }); return; }
       }
       renderKopis(); renderDiag();
+      if (auto) reportMissing();
     }).catch(function(err){
       if (reqId !== kopis.req) return;
       kopis.status = "unavailable"; kopis.debug = String((err && err.message) || err);
       renderKopis(); renderDiag();
+      if (auto) reportMissing();
     });
   }
-  // 목록에서 고른 공연: 상세(가격·공연 시간·예매처)가 없으면 받아 온다
-  function kopisPick(p){
-    kopis.picked = p;
-    if (p.prices){ renderKopis(); return; }
+  // 목록에서 고른 공연: 상세(가격·공연 시간·예매처)가 없으면 받아 온 뒤, 공식 정보로 칸을 바로 채운다.
+  // (자동으로 골랐든 사용자가 눌렀든 같다. 사용자가 직접 고친 칸은 그대로 두고 [바꾸기]로 남긴다)
+  // opts.auto: 버튼 한 번 흐름에서 고른 것 — 끝나면 남은 항목을 알려준다
+  function kopisPick(p, opts){
+    var auto = !!(opts && opts.auto === true);
+    kopis.picked = p; kopis.applied = 0;
+    function apply(){
+      if (kopis.picked && kopis.picked.prices) kopis.applied = autoApplyKopis(kopis.picked);
+      renderKopis(); renderDiag();
+      if (auto) reportMissing();
+    }
+    if (p.prices){ apply(); return; }
     var reqId = kopis.req;
     renderKopis();
     kopisFetch("api/kopis?id=" + encodeURIComponent(p.id)).then(function(x){
@@ -1284,11 +1309,12 @@
         kopis.candidates = kopis.candidates.map(function(c){ return c.id === d.id ? d : c; });
         kopis.picked = d;
       } else kopis.message = x.body.message || "공연 상세를 받지 못했어요.";
-      renderKopis(); renderDiag();
+      apply();
     }).catch(function(){
       if (reqId !== kopis.req) return;
       kopis.message = "공연 상세를 받지 못했어요.";
       renderKopis();
+      if (auto) reportMissing();
     });
   }
   function kopisFetch(url){
@@ -1317,7 +1343,11 @@
     if (list.length === 1) return list[0];
     if (!date) return null;
     var inside = list.filter(function(p){ return KopisMatch.inPeriod(date, p); });
-    return inside.length === 1 ? inside[0] : null;
+    if (inside.length === 1) return inside[0];
+    // 그날 공연이 여럿이면, 공연장이 입력한 장소와 같은 공연이 하나뿐일 때 그것으로 정한다
+    var venue = fieldVal("venueInput");
+    var here = venue ? inside.filter(function(p){ return KopisMatch.sameVenue(venue, p.venue); }) : [];
+    return here.length === 1 ? here[0] : null;
   }
   function kopisShow(key, v){
     if (!v) return "(비어 있음)";
@@ -1427,7 +1457,7 @@
     }
     statusEl.textContent = msg;
   }
-  $("#kopisFindBtn").addEventListener("click", kopisFind);
+  $("#kopisFindBtn").addEventListener("click", function(){ kopisFind(); });
   $("#kopisQuery").addEventListener("input", function(){ kopis.queryTouched = true; $("#kopisFindBtn").disabled = this.value.trim().length < 2; });
   $("#kopisQuery").addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); kopisFind(); } });
 

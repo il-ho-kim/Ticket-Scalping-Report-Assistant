@@ -218,9 +218,9 @@ const waitAutoDone = (page) => page.waitForFunction(() => /직접 채워 주세�
     title: document.getElementById("titleInput").value, flag: document.getElementById("flag-titleInput").textContent
   }));
   await page.screenshot({ path: join(outDir, "kopis-card.png"), fullPage: true });
-  // 부산 공연으로 바꿔 고르면(사용자 선택) 다른 항목을 보여주고, [다른 항목 모두 바꾸기]로 한 번에 바꾼다
+  // 부산 공연으로 바꿔 고르면(사용자 선택) 사용자가 직접 고치지 않은 칸은 공식 정보로 바로 바뀐다
   await page.click(".kopis-cand:has-text('부산')");
-  await page.click("#kopisApplyAll");
+  await page.waitForFunction(() => document.getElementById("venueInput").value === "벡스코 오디토리움", null, { timeout: 15000 });
   const afterAll = await page.evaluate(() => ({
     venue: document.getElementById("venueInput").value, venueFlag: document.getElementById("flag-venueInput").textContent,
     show: document.getElementById("showDateInput").value,
@@ -236,7 +236,7 @@ const waitAutoDone = (page) => page.waitForFunction(() => /직접 채워 주세�
   console.log(`  자동: ${before.status} / 후보 ${before.cands}개, 고른 것: ${before.picked.slice(0, 40)}`);
   console.log(`  비교: ${before.rows.join(", ")} / 공연명 ${before.title} [${before.flag}]`);
   console.log(`  남은 항목 안내: ${before.extract}`);
-  console.log(`  부산으로 모두 바꾼 뒤: 장소 ${afterAll.venue} [${afterAll.venueFlag}], 일시 ${afterAll.show}`);
+  console.log(`  부산을 고른 뒤: 장소 ${afterAll.venue} [${afterAll.venueFlag}], 일시 ${afterAll.show}`);
   if (errors.length) console.log("  ! 페이지 오류: " + errors.join(" | "));
   if (!ok) gateFailures++;
   await page.close();
