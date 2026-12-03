@@ -1491,6 +1491,7 @@
       }
       renderListing(); renderDiag();
       if (auto){
+        fillFromNumber();
         // 같은 글이 딱 하나면 주소와 판매글 정보를 바로 채운다 (여럿이면 사용자가 고른다)
         if (listing.status === "found" && listing.candidates.length === 1) useListing(listing.candidates[0], { auto: true });
         else kopisSearch({ auto: true });
@@ -1499,8 +1500,17 @@
       if (reqId !== listing.req) return;
       listing.status = "unavailable"; listing.debug = String((err && err.message) || err);
       renderListing(); renderDiag();
-      if (auto) kopisSearch({ auto: true });
+      if (auto){ fillFromNumber(); kopisSearch({ auto: true }); }
     });
+  }
+  // 캡처에 티켓베이 상품번호가 보이면, 판매글 조회가 안 되더라도 게시글 주소는 번호로 만들고,
+  // 판매자 칸은 (티켓베이 화면에 판매자가 나오지 않으므로) 상품번호로 판매자를 가리킨다. 비어 있는 칸만 채운다.
+  function fillFromNumber(){
+    var no = String(state.listingNumber || "").replace(/\D/g, "");
+    if (!no || state.platform !== "티켓베이") return;
+    if (!fieldVal("urlInput")) setAuto("urlInput", "https://www.ticketbay.co.kr/product/view/" + no, "capture");
+    if (!fieldVal("sellerInput")) setAuto("sellerInput", "티켓베이 판매자 (상품번호 " + no + ")", "capture");
+    updateFooter();
   }
   function listingVerify(url){
     var v = listing.verify, reqId = ++v.req;

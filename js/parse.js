@@ -66,6 +66,8 @@
     });
     // "&구역", "^구역" → "A구역" (A가 기호로 읽히는 경우)
     t = t.replace(/[&^](?=\s*(?:구역|블록|열))/g, "A");
+    // 티켓베이 좌석 "J구역 | 13열"에서 "구역"이 "79"·"7역"으로 읽힌 경우: "J79 | 13열" → "J구역 | 13열"
+    t = t.replace(/(^|[^A-Za-z0-9])([A-Z])\s*(?:79|7역|구억)(?=\s*[|│ㅣ.]\s*\d{1,3}\s*열)/gm, "$1$2구역");
     // 콜론이 0으로 읽힌 시각: "오전 11002 ·" → "오전 11:02 ·"
     t = t.replace(/(오전|오후)\s*(\d{1,2})[0Oo;.,](\d{2})(?=\s*·)/g, "$1 $2:$3");
     return t;
@@ -245,12 +247,17 @@
 
   // ---------- 좌석 ----------
   function findSeat(t){
-    var labelled = labelledRest(t, /좌석\s*번호|좌석\s*정보|좌석/, 30);
+    // "좌석사진o"(티켓베이: 좌석 사진 있음 표시)는 좌석 라벨이 아니다
+    var labelled = labelledRest(t, /좌석\s*번호|좌석\s*정보|좌석(?!\s*사진)/, 30);
     if (labelled && /\d|구역|블록|열|석/.test(labelled)) return labelled.replace(/\s+/g, " ").trim();
-    var core = /[A-Za-z0-9가-힣]{1,4}\s*(?:구역|블록)(?:\s*\d{1,3}\s*열)?(?:\s*\d{1,4}\s*번대?)?/.exec(t)
+    // 티켓베이처럼 "J구역 | 13열" 사이에 세로줄이 들어가도 한 좌석으로 본다
+    var core = /[A-Za-z0-9가-힣]{1,4}\s*(?:구역|블록)(?:\s*[|│ㅣ]?\s*\d{1,3}\s*열)?(?:\s*[|│ㅣ]?\s*\d{1,4}\s*번대?)?/.exec(t)
             || /\d{1,3}\s*열\s*\d{1,3}\s*번/.exec(t);
     if (!core) return null;
-    var start = core.index, seat = core[0];
+    var start = core.index, seat = core[0].replace(/\s*[|│ㅣ]\s*/g, " ");
+    // 티켓베이 PC 화면: 좌석 다음 줄에 "일반석 | 2층 (2F) | 좌석사진o" — 층과 등급을 앞에 붙인다
+    var next = /^[^\n]*\n\s*([A-Za-z가-힣]{1,4}석)\s*[|│ㅣ]\s*(\d{1,2}\s*층)/.exec(t.slice(start));
+    if (next) return (next[2].replace(/\s+/g, "") + " " + next[1] + " " + seat).replace(/\s+/g, " ").trim();
     // 왼쪽으로 "플로어", "스탠딩", "2층", "R석" 같은 단어를 최대 두 개까지 붙인다
     for (var k = 0; k < 2; k++){
       var mb = /(플로어|스탠딩|\d{1,2}\s*층|[A-Za-z가-힣]{1,4}석)\s+$/.exec(t.slice(Math.max(0, start - 12), start));
