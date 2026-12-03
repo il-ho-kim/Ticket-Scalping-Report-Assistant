@@ -241,3 +241,36 @@ test("wonToNumber", () => {
   assert.equal(wonToNumber("1.5만"), 15000);
   assert.equal(wonToNumber("12"), null);
 });
+
+test("티켓베이 PC 화면 캡처(회색 글씨용으로 읽은 글자): 'J79 | 13열' 좌석, '좌석사진o'는 라벨 아님", () => {
+  const d = localParse(`(1-2) 상품 정보                                     상품번호 4737148894865
+항 입장 안심 이용 가능
+콘서트 > 엑소카세 (EXO-KASE) > 엑소카세 (EXO-KASE) 2027 -서울
+공연 일시 2027.01.09 18:00
+
+J79 | 13열
+
+일반석 | 2층 (2F) | 좌석사진0
+
+실물티켓
+배송 거래 배송비 무료
+한 매 가격                                        230,000원
+수량                                                        1매
+총 가격                                         230,000원
+팬파워690『『 적립 @`, { now: at("2026-12-03T10:00") });
+  assert.equal(d.title, "엑소카세 (EXO-KASE) 2027 -서울");
+  assert.equal(d.showDate, "2027-01-09T18:00");
+  assert.equal(d.seat, "2층 일반석 J구역 13열");
+  assert.equal(d.price, 230000);
+  assert.equal(d.listingNumber, "4737148894865");
+  assert.equal(d.platform, "티켓베이");
+});
+
+test("공연 유형 단서: 분류 경로 '콘서트', 뮤지컬, 페스티벌, 클래식", () => {
+  const now = { now: at("2026-12-03T10:00") };
+  assert.equal(localParse("콘서트 > 엑소카세 (EXO-KASE) > 엑소카세 (EXO-KASE) 2027 -서울", now).showType, "S");
+  assert.equal(localParse("뮤지컬 <별의 정원> 양도", now).showType, "M");
+  assert.equal(localParse("2026 하늘빛 뮤직 페스티벌 콘서트 1일권", now).showType, "F");
+  assert.equal(localParse("필하모닉 신년 음악회 R석 양도", now).showType, "C");
+  assert.equal(localParse("양도합니다 250,000원", now).showType, undefined);
+});

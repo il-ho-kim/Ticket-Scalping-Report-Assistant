@@ -99,6 +99,15 @@ await context.route("**/*", (route) => {
   return route.abort();
 });
 await context.addInitScript((cfg) => { window.TICKET_OCR_CONFIG = cfg; }, OCR_CONFIG);
+// 공식 신고 화면 대신 쓰는 가짜 양식 (실제 화면의 칸 이름만 본뜸). 나중에 등록한 경로가 먼저 적용된다.
+const radios = (name, values) => values.map((v) => `<label><input type="radio" name="${name}" value="${v}">${v}</label>`).join("");
+const FAKE_OFFICIAL = `<!doctype html><meta charset="utf-8"><form id="accusationForm">
+${radios("SHOW_TYPE", ["S", "F", "M", "C", "E"])}<input name="TITLE"><input type="datetime-local" name="SHOW_DT"><input name="PAYMENT_ORG">
+${radios("PAY_SITE_TYPE_CD", ["J", "B", "D", "T", "S", "P"])}<input name="PAYMENT_USE"><input name="INVALID_SEL_CNT">
+<input type="datetime-local" name="INVALID_SEL_DT"><input name="SEAT_NUMBER">${radios("TICKET_SITE_CD", ["01", "02", "03", "04", "05", "06"])}
+<input name="ticketSiteText">${radios("INVALID_INFO_CD", ["01", "02"])}<input name="invalidInfoCd02_item">
+${radios("SEL_INFO_TYPE_CD", ["01", "04"])}<input name="selInfoTypeCd04_item"><textarea name="CONTENTS"></textarea></form>`;
+await context.route("https://ent.kocca.kr/**", (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: FAKE_OFFICIAL }));
 
 let gateFailures = 0;
 const summary = [];
@@ -156,7 +165,7 @@ for (const c of cases) {
   for (const r of rows) console.log(`  ${r.ok ? "✓" : "✗"} ${r.k.padEnd(19)} ${JSON.stringify(r.got)}${r.ok ? "" : `   ← 기대 ${JSON.stringify(r.want)}`}`);
   const problems = [];
   if (/추정/.test(got.bodyText)) problems.push("화면에 '추정' 문구가 있음");
-  if (got.flags.some((f) => f !== "캡처에서 읽음")) problems.push("출처 표시가 '캡처에서 읽음'이 아님: " + got.flags.join(","));
+  if (got.flags.some((f) => f !== "캡처에서 읽음" && !/^캡처한 시각/.test(f))) problems.push("출처 표시가 '캡처에서 읽음'이 아님: " + got.flags.join(","));
   if (errors.length) problems.push("페이지 오류: " + errors.join(" | "));
   problems.forEach((p) => console.log("  ! " + p));
   if (process.env.OCR_DEBUG) {
@@ -184,6 +193,26 @@ for (const c of cases) {
       && !decodeURIComponent(href).includes("고척스카이돔") && mapRows > 10;
     console.log(`  ${okFlow ? "✓" : "✗"} 5·6단계: 초안 ${draft.length}자, 북마크릿 ${href.length}자, 대응표 ${mapRows}줄`);
     if (!okFlow) gateFailures++;
+
+    // [사이트 열기]로 연 공식 화면에서 북마크를 누르면, 붙여넣기 없이 이 화면에서 신고 내용을 받아 채운다
+    const [popup] = await Promise.all([page.waitForEvent("popup"), page.click("#openOfficialBtn")]);
+    await popup.waitForLoadState();
+    const dialogs = [];
+    popup.on("dialog", (d) => { dialogs.push(d.message()); d.dismiss().catch(() => {}); });
+    await popup.evaluate((code) => { (0, eval)(code); }, decodeURIComponent(href.slice("javascript:".length)));
+    await popup.waitForFunction(() => document.querySelector('[name="TITLE"]').value !== "", null, { timeout: 5000 }).catch(() => {});
+    await popup.waitForTimeout(300);
+    const off = await popup.evaluate(() => {
+      const v = (n) => document.querySelector(`[name="${n}"]`).value, c = (n) => (document.querySelector(`[name="${n}"]:checked`) || {}).value || "";
+      return { title: v("TITLE"), sale: v("PAYMENT_USE"), url: v("selInfoTypeCd04_item"), seller: v("invalidInfoCd02_item"), contents: v("CONTENTS"),
+               showType: c("SHOW_TYPE"), site: c("PAY_SITE_TYPE_CD") };
+    });
+    const okHandoff = off.title.length > 0 && off.sale === "250000" && off.url === "https://example.com/post/123" && off.seller.length > 0
+      && off.contents === draft && off.showType === "S" && off.site === "B"
+      && !dialogs.some((m) => /붙여넣어 주세요/.test(m)) && dialogs.some((m) => /채웠어요/.test(m));
+    console.log(`  ${okHandoff ? "✓" : "✗"} 사이트 열기 → 북마크: 붙여넣기 없이 채움 (공연명 ${off.title.slice(0, 20)}…, 판매가 ${off.sale}, 유형 ${off.showType}, 경로 ${off.site}) / 알림: ${dialogs.map((m) => m.split("\n")[0]).join(" | ")}`);
+    if (!okHandoff) gateFailures++;
+    await popup.close();
   }
   await page.close();
 }
@@ -215,12 +244,13 @@ const waitAutoDone = (page) => page.waitForFunction(() => /직접 채워 주세�
     cands: document.querySelectorAll("#kopisCandidates .kopis-cand").length,
     picked: (document.querySelector(".kopis-cand.picked") || {}).textContent || "",
     rows: Array.from(document.querySelectorAll(".kopis-row")).map((r) => r.querySelector(".kopis-label").textContent + ":" + (r.querySelector(".kopis-same") ? "같음" : "다름")),
-    title: document.getElementById("titleInput").value, flag: document.getElementById("flag-titleInput").textContent
+    title: document.getElementById("titleInput").value, flag: document.getElementById("flag-titleInput").textContent,
+    showType: (document.querySelector("#showTypeChips .chip.picked") || { dataset: {} }).dataset.showtype
   }));
   await page.screenshot({ path: join(outDir, "kopis-card.png"), fullPage: true });
-  // 부산 공연으로 바꿔 고르면(사용자 선택) 다른 항목을 보여주고, [다른 항목 모두 바꾸기]로 한 번에 바꾼다
+  // 부산 공연으로 바꿔 고르면(사용자 선택) 사용자가 직접 고치지 않은 칸은 공식 정보로 바로 바뀐다
   await page.click(".kopis-cand:has-text('부산')");
-  await page.click("#kopisApplyAll");
+  await page.waitForFunction(() => document.getElementById("venueInput").value === "벡스코 오디토리움", null, { timeout: 15000 });
   const afterAll = await page.evaluate(() => ({
     venue: document.getElementById("venueInput").value, venueFlag: document.getElementById("flag-venueInput").textContent,
     show: document.getElementById("showDateInput").value,
@@ -228,7 +258,7 @@ const waitAutoDone = (page) => page.waitForFunction(() => /직접 채워 주세�
   }));
   // 연도 검색이라 그해 공연 3건(2월 지난 공연 포함)이 후보로 나온다
   const ok = before.cands === 3 && /서울/.test(before.picked) && before.rows.every((r) => r.endsWith("같음"))
-    && /공식 정보로 1개 항목을 고쳤어요/.test(before.status) && /직접 채워 주세요: 공연 유형, 판매자 계정 · 닉네임, 게시글 URL$/.test(before.extract)
+    && /공식 정보로 1개 항목을 고쳤어요/.test(before.status) && /직접 채워 주세요: 판매자 계정 · 닉네임, 게시글 URL$/.test(before.extract) && before.showType === "S"
     && before.title === "하늘빛 밴드 2026 전국투어 'BLUE HOUR' - 서울" && before.flag === "공식 정보로 고침"
     && afterAll.venue === "벡스코 오디토리움" && afterAll.venueFlag === "공식 정보로 고침" && afterAll.show === "2026-12-13T19:00"
     && !/추정/.test(afterAll.body) && !errors.length;
@@ -236,7 +266,7 @@ const waitAutoDone = (page) => page.waitForFunction(() => /직접 채워 주세�
   console.log(`  자동: ${before.status} / 후보 ${before.cands}개, 고른 것: ${before.picked.slice(0, 40)}`);
   console.log(`  비교: ${before.rows.join(", ")} / 공연명 ${before.title} [${before.flag}]`);
   console.log(`  남은 항목 안내: ${before.extract}`);
-  console.log(`  부산으로 모두 바꾼 뒤: 장소 ${afterAll.venue} [${afterAll.venueFlag}], 일시 ${afterAll.show}`);
+  console.log(`  부산을 고른 뒤: 장소 ${afterAll.venue} [${afterAll.venueFlag}], 일시 ${afterAll.show}`);
   if (errors.length) console.log("  ! 페이지 오류: " + errors.join(" | "));
   if (!ok) gateFailures++;
   await page.close();
@@ -283,7 +313,7 @@ const waitAutoDone = (page) => page.waitForFunction(() => /직접 채워 주세�
     && filled.official === "154000" && filled.sale === "250000"
     && filled.venue === "고척스카이돔" && filled.venueFlag === "판매글에서 확인"
     && filled.seat === "플로어 R석 A구역 12열 7번" && filled.seatFlag === "판매글에서 확인" && filled.platform === "티켓베이"
-    && /직접 채워 주세요: 공연 유형, 예매처, 판매자 계정 · 닉네임$/.test(filled.extract)   // 공연 유형은 늘 직접 고르고, 가상 공연은 공식 예매처가 둘이라 사용자가 고른다. 판매글에는 판매자가 나오지 않는다
+    && /직접 채워 주세요: 예매처, 판매자 계정 · 닉네임$/.test(filled.extract)   // 공연 유형은 캡처의 '콘서트'·공식 장르로 고르고, 가상 공연은 공식 예매처가 둘이라 사용자가 고른다. 판매글에는 판매자가 나오지 않는다
     && pasted.verdict === "캡처와 다른 글이에요" && pasted.reasons.some((r) => /판매가가 달라요/.test(r)) && pasted.guide && pasted.flag === ""
     && repasted === "캡처와 대조함" && !/추정/.test(body) && !errors.length;
   console.log(`\n■ 버튼 한 번으로 채우기(티켓베이)  ${ok ? "✓" : "✗"}`);

@@ -280,6 +280,16 @@
     return rows;
   }
 
+  // 공식 장르 → 신고 양식의 공연 유형 코드 (S 콘서트, F 페스티벌, M 뮤지컬, C 클래식, E 기타)
+  function showType(perf){
+    var g = String((perf && perf.genre) || ""), t = String((perf && perf.title) || "");
+    if (!g) return null;
+    if (/뮤지컬/.test(g)) return "M";
+    if (/서양음악|클래식/.test(g)) return "C";
+    if (/대중음악/.test(g)) return /페스티벌|festival|페스타/i.test(t) ? "F" : "S";
+    return "E";
+  }
+
   // 검색어 나누기: "2026 실리카겔 SILICA GEL" → {year: 2026, phrase: "실리카겔 SILICA GEL", groups: ["실리카겔", "SILICA GEL"]}
   //   groups: 한글 낱말은 하나씩, 이어진 영문·숫자 낱말은 한 덩어리로 ("SILICA GEL"을 "SILICA"·"GEL"로 쪼개면 "ANGEL"까지 걸린다)
   // 연도가 없으면 year는 null (부르는 쪽에서 올해로 본다)
@@ -308,6 +318,6 @@
     xmlTag: xmlTag, xmlBlocks: xmlBlocks, parseList: parseList, parseDetail: parseDetail, parseError: parseError,
     parsePrices: parsePrices, parseTimes: parseTimes, timesOn: timesOn, sessions: sessions, inPeriod: inPeriod,
     nameScore: nameScore, rankCandidates: rankCandidates, sameVenue: function(a, b){ return sameVenue(a, b) || sameVenue(a, venueName(b)); }, seatGrade: seatGrade, priceForGrade: priceForGrade,
-    appVendor: appVendor, venueName: venueName, compare: compare
+    appVendor: appVendor, venueName: venueName, compare: compare, showType: showType
   };
 });

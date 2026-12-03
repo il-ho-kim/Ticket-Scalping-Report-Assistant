@@ -15,8 +15,9 @@
     // 한 장을 passes에 적힌 방식대로 여러 번 읽는다. 1번은 기본, 2번은 회색 글씨용(감마 2).
     // 실제 티켓베이 앱 캡처는 라벨·공연명·상품번호 라벨이 회색이라 기본 방식으로는 통째로 건너뛰고,
     // 반대로 감마를 주면 합성 캡처의 일부 글씨가 깨져서, 두 결과를 함께 쓴다(앞 결과 우선, 빈 항목만 뒤 결과로 채움).
+    // 2번도 작은 캡처는 키운다 — PC 화면 캡처의 작은 회색 분류 경로("콘서트 > 엑소카세 > …")는 키우지 않으면 한글이 깨진다.
     upscaleBelow: 1000, upscale: 2, gamma: 1,
-    passes: [{}, { gamma: 2, upscaleBelow: 0 }]
+    passes: [{}, { gamma: 2 }]
   }, window.TICKET_OCR_CONFIG || {});
 
   var scriptPromise = null, workerPromise = null;
