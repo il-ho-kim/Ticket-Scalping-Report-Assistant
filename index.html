@@ -1007,6 +1007,11 @@
     window.TicketOCR.recognize(files, function(p){ $("#extractStatus").textContent = ocrProgressText(p); })
       .then(function(results){
         ocrStatus = "done";
+        // 캡처한 시각: 게시일시를 어디서도 못 찾으면 마지막에 이 시각을 넣는다 (게시글은 적어도 이때 올라와 있었다)
+        state.captureTime = results.length ? (function(d){
+          var p = function(x){ return String(x).padStart(2, "0"); };
+          return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes());
+        })(new Date(results[0].lastModified)) : "";
         lastOcrText = results.map(function(r, i){
           return (r.texts || [r.text]).map(function(t, j){ return "(" + (i + 1) + "-" + (j + 1) + ") " + t.trim(); }).join("\n\n");
         }).join("\n\n");
@@ -1046,7 +1051,8 @@
   // | "kopis": 공연예술통합전산망 공식 정보로 사용자가 [바꾸기]를 눌러 고침
   // | "listing": 캡처와 같은 글로 확인된 판매글 주소
   // | "listingData": 캡처와 같은 글로 확인된 판매글에 적힌 값 (티켓베이)
-  var SOURCE_LABEL = { capture: "캡처에서 읽음", text: "글에서 읽음", kopis: "공식 정보로 고침", listing: "캡처와 대조함", listingData: "판매글에서 확인" };
+  var SOURCE_LABEL = { capture: "캡처에서 읽음", text: "글에서 읽음", kopis: "공식 정보로 고침", listing: "캡처와 대조함", listingData: "판매글에서 확인",
+                       captureTime: "캡처한 시각 (게시글은 이때 올라와 있었음)" };
   function setFlag(el, src){
     el.textContent = SOURCE_LABEL[src] || "";
     el.className = "field-flag" + (SOURCE_LABEL[src] ? " auto" : "");
@@ -1095,6 +1101,8 @@
                   ["officialPriceInput", "정가"], ["saleInput", "판매 가격"], ["venueInput", "공연 장소"], ["platform", "거래 플랫폼"],
                   ["vendor", "예매처"], ["sellerInput", "판매자 계정 · 닉네임"], ["urlInput", "게시글 URL"]];
   function reportMissing(){
+    // 캡처·판매글 어디에도 게시일시가 없으면, 캡처한 시각을 넣는다 (출처 표시로 구분된다)
+    if (!fieldVal("postDateInput") && state.captureTime) setAuto("postDateInput", state.captureTime, "captureTime");
     var missing = REQUIRED.filter(function(r){
       if (r[0] === "showType") return !state.showType;
       if (r[0] === "platform") return !state.platform;

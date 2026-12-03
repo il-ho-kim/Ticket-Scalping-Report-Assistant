@@ -156,7 +156,7 @@ for (const c of cases) {
   for (const r of rows) console.log(`  ${r.ok ? "✓" : "✗"} ${r.k.padEnd(19)} ${JSON.stringify(r.got)}${r.ok ? "" : `   ← 기대 ${JSON.stringify(r.want)}`}`);
   const problems = [];
   if (/추정/.test(got.bodyText)) problems.push("화면에 '추정' 문구가 있음");
-  if (got.flags.some((f) => f !== "캡처에서 읽음")) problems.push("출처 표시가 '캡처에서 읽음'이 아님: " + got.flags.join(","));
+  if (got.flags.some((f) => f !== "캡처에서 읽음" && !/^캡처한 시각/.test(f))) problems.push("출처 표시가 '캡처에서 읽음'이 아님: " + got.flags.join(","));
   if (errors.length) problems.push("페이지 오류: " + errors.join(" | "));
   problems.forEach((p) => console.log("  ! " + p));
   if (process.env.OCR_DEBUG) {
