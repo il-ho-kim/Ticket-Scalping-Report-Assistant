@@ -265,3 +265,12 @@ J79 | 13열
   assert.equal(d.listingNumber, "4737148894865");
   assert.equal(d.platform, "티켓베이");
 });
+
+test("공연 유형 단서: 분류 경로 '콘서트', 뮤지컬, 페스티벌, 클래식", () => {
+  const now = { now: at("2026-12-03T10:00") };
+  assert.equal(localParse("콘서트 > 엑소카세 (EXO-KASE) > 엑소카세 (EXO-KASE) 2027 -서울", now).showType, "S");
+  assert.equal(localParse("뮤지컬 <별의 정원> 양도", now).showType, "M");
+  assert.equal(localParse("2026 하늘빛 뮤직 페스티벌 콘서트 1일권", now).showType, "F");
+  assert.equal(localParse("필하모닉 신년 음악회 R석 양도", now).showType, "C");
+  assert.equal(localParse("양도합니다 250,000원", now).showType, undefined);
+});

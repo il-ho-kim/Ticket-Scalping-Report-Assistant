@@ -313,3 +313,12 @@ test("검색 기간", () => {
   assert.match(s, /^\d{8}$/);
   assert.ok(Number(e) > Number(s));
 });
+
+test("공식 장르 → 공연 유형", () => {
+  assert.equal(M.showType({ genre: "대중음악", title: "EXO-KASE Fancon Tour: SILENT CITY [서울]" }), "S");
+  assert.equal(M.showType({ genre: "대중음악", title: "2026 하늘빛 뮤직 페스티벌" }), "F");
+  assert.equal(M.showType({ genre: "뮤지컬", title: "별의 정원" }), "M");
+  assert.equal(M.showType({ genre: "서양음악(클래식)", title: "신년 음악회" }), "C");
+  assert.equal(M.showType({ genre: "연극", title: "어느 날" }), "E");
+  assert.equal(M.showType({ genre: "", title: "콘서트" }), null);
+});

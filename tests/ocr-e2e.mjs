@@ -215,7 +215,8 @@ const waitAutoDone = (page) => page.waitForFunction(() => /직접 채워 주세�
     cands: document.querySelectorAll("#kopisCandidates .kopis-cand").length,
     picked: (document.querySelector(".kopis-cand.picked") || {}).textContent || "",
     rows: Array.from(document.querySelectorAll(".kopis-row")).map((r) => r.querySelector(".kopis-label").textContent + ":" + (r.querySelector(".kopis-same") ? "같음" : "다름")),
-    title: document.getElementById("titleInput").value, flag: document.getElementById("flag-titleInput").textContent
+    title: document.getElementById("titleInput").value, flag: document.getElementById("flag-titleInput").textContent,
+    showType: (document.querySelector("#showTypeChips .chip.picked") || { dataset: {} }).dataset.showtype
   }));
   await page.screenshot({ path: join(outDir, "kopis-card.png"), fullPage: true });
   // 부산 공연으로 바꿔 고르면(사용자 선택) 사용자가 직접 고치지 않은 칸은 공식 정보로 바로 바뀐다
@@ -228,7 +229,7 @@ const waitAutoDone = (page) => page.waitForFunction(() => /직접 채워 주세�
   }));
   // 연도 검색이라 그해 공연 3건(2월 지난 공연 포함)이 후보로 나온다
   const ok = before.cands === 3 && /서울/.test(before.picked) && before.rows.every((r) => r.endsWith("같음"))
-    && /공식 정보로 1개 항목을 고쳤어요/.test(before.status) && /직접 채워 주세요: 공연 유형, 판매자 계정 · 닉네임, 게시글 URL$/.test(before.extract)
+    && /공식 정보로 1개 항목을 고쳤어요/.test(before.status) && /직접 채워 주세요: 판매자 계정 · 닉네임, 게시글 URL$/.test(before.extract) && before.showType === "S"
     && before.title === "하늘빛 밴드 2026 전국투어 'BLUE HOUR' - 서울" && before.flag === "공식 정보로 고침"
     && afterAll.venue === "벡스코 오디토리움" && afterAll.venueFlag === "공식 정보로 고침" && afterAll.show === "2026-12-13T19:00"
     && !/추정/.test(afterAll.body) && !errors.length;
@@ -283,7 +284,7 @@ const waitAutoDone = (page) => page.waitForFunction(() => /직접 채워 주세�
     && filled.official === "154000" && filled.sale === "250000"
     && filled.venue === "고척스카이돔" && filled.venueFlag === "판매글에서 확인"
     && filled.seat === "플로어 R석 A구역 12열 7번" && filled.seatFlag === "판매글에서 확인" && filled.platform === "티켓베이"
-    && /직접 채워 주세요: 공연 유형, 예매처, 판매자 계정 · 닉네임$/.test(filled.extract)   // 공연 유형은 늘 직접 고르고, 가상 공연은 공식 예매처가 둘이라 사용자가 고른다. 판매글에는 판매자가 나오지 않는다
+    && /직접 채워 주세요: 예매처, 판매자 계정 · 닉네임$/.test(filled.extract)   // 공연 유형은 캡처의 '콘서트'·공식 장르로 고르고, 가상 공연은 공식 예매처가 둘이라 사용자가 고른다. 판매글에는 판매자가 나오지 않는다
     && pasted.verdict === "캡처와 다른 글이에요" && pasted.reasons.some((r) => /판매가가 달라요/.test(r)) && pasted.guide && pasted.flag === ""
     && repasted === "캡처와 대조함" && !/추정/.test(body) && !errors.length;
   console.log(`\n■ 버튼 한 번으로 채우기(티켓베이)  ${ok ? "✓" : "✗"}`);

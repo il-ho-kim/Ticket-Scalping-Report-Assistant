@@ -28,6 +28,13 @@
     // 영문 뒤에 붙은 한글은 글자 인식이 자주 깨진다("NOL티켓" → "NOLE|Z!"). 대문자 NOL만 남아도 NOL티켓으로 본다.
     ["NOL티켓", /(^|[^A-Z])NOL/]
   ];
+  // 공연 유형 단서 (앞의 것이 먼저). 신고 양식 코드: F 페스티벌, M 뮤지컬, C 클래식, S 콘서트
+  var SHOWTYPE_HINTS = [
+    ["F", /페스티벌|festival|페스타/i],
+    ["M", /뮤지컬|musical/i],
+    ["C", /클래식|오케스트라|교향악|교향곡|필하모닉|리사이틀|협주곡|오페라|실내악/i],
+    ["S", /콘서트|concert|팬콘|fancon|단독\s*공연|내한\s*공연|전국\s*투어|월드\s*투어|\btour\b/i]
+  ];
   var KNOWN_NAMES = ["중고나라","번개장터","당근마켓","당근","티켓베이","SNS","NOL티켓","YES24","티켓링크","멜론티켓","쿠팡플레이","인터파크","티켓","양도","판매"];
 
   // 가격 라벨. 앞쪽 라벨일수록 우선한다.
@@ -360,6 +367,7 @@
     if (title) out.title = title;
 
     for (var a = 0; a < PLATFORM_HINTS.length; a++){ if (PLATFORM_HINTS[a][1].test(t)){ out.platform = PLATFORM_HINTS[a][0]; break; } }
+    for (var c = 0; c < SHOWTYPE_HINTS.length; c++){ if (SHOWTYPE_HINTS[c][1].test(t)){ out.showType = SHOWTYPE_HINTS[c][0]; break; } }
     for (var b = 0; b < VENDOR_HINTS.length; b++){ if (VENDOR_HINTS[b][1].test(t)){ out.vendor = VENDOR_HINTS[b][0]; break; } }
 
     return out;

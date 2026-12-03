@@ -374,7 +374,7 @@
           <p class="section-note">캡처에서 찾은 값은 자동으로 채우고, 못 찾은 값만 비워둬요. 자동으로 채운 값도 실제와 다를 수 있으니 한 번씩 확인해주세요.</p>
 
           <div class="field">
-            <div class="field-label-row"><span class="field-label">공연 유형 *</span></div>
+            <div class="field-label-row"><span class="field-label">공연 유형 *</span><span class="field-flag" id="flag-showType"></span></div>
             <div class="chips" id="showTypeChips">
               <button class="chip" data-showtype="S">음악(콘서트)</button>
               <button class="chip" data-showtype="F">음악(페스티벌)</button>
@@ -1081,6 +1081,7 @@
     if (data.postDate && setAuto("postDateInput", data.postDate, source)) hit++;
     if (data.platform && PLATFORM_CODE[data.platform] && !state.touched.platform){ pickPlatform(data.platform, source); hit++; }
     if (data.vendor && VENDOR_CODE[data.vendor] && !state.touched.vendor){ pickVendor(data.vendor, source); hit++; }
+    if (data.showType && !state.showType && pickShowType(data.showType, source)) hit++;
     if (data.listingNumber) state.listingNumber = String(data.listingNumber);
     if (hit > 0) scheduleAutoFill();
     return hit > 0;
@@ -1168,15 +1169,25 @@
   });
   $("#vendorOtherInput").addEventListener("input", updateFooter);
 
-  // 공연 유형: 공식 신고 양식의 필수 항목이라 직접 고른다
+  // 공연 유형: 공식 신고 양식의 필수 항목. 캡처의 단어(콘서트·뮤지컬 등)나 공식 정보의 장르로 자동으로 고르고,
+  // 사용자가 직접 누르면 그 뒤로는 바꾸지 않는다. source가 없으면 사용자가 누른 것.
+  function pickShowType(code, source){
+    if (!code) return false;
+    if (source && state.touched.showType) return false;
+    state.showType = code;
+    $all("#showTypeChips .chip").forEach(function(x){
+      x.classList.toggle("picked", x.dataset.showtype === code);
+      x.classList.toggle("manual-pick", x.dataset.showtype === code && !source);
+    });
+    if (!source) state.touched.showType = true;
+    state.autoFilled["showType"] = source || undefined;
+    setFlag($("#flag-showType"), source);
+    updateFooter();
+    return true;
+  }
   $("#showTypeChips").addEventListener("click", function(e){
     var c = e.target.closest(".chip"); if (!c) return;
-    state.showType = c.dataset.showtype;
-    $all("#showTypeChips .chip").forEach(function(x){
-      x.classList.toggle("picked", x === c);
-      x.classList.toggle("manual-pick", x === c);
-    });
-    updateFooter();
+    pickShowType(c.dataset.showtype, null);
   });
 
   // ---------- 공식 공연 정보(KOPIS) 확인 ----------
@@ -1338,6 +1349,9 @@
   }
   function autoApplyKopis(perf){
     var n = 0;
+    // 공연 유형: 공식 장르가 캡처 단어보다 정확하므로 자동으로 고른 것은 고쳐 쓴다 (사용자가 누른 것은 그대로)
+    var type = KopisMatch.showType(perf);
+    if (type && type !== state.showType && pickShowType(type, "kopis")) n++;
     KopisMatch.compare(kopisInput(), perf).forEach(function(r){
       if (r.same || r.suggest == null) return;
       if (r.key === "vendor"){ if (!state.touched.vendor){ pickVendor(r.suggest, "kopis"); n++; } return; }
