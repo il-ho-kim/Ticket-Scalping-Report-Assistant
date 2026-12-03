@@ -99,6 +99,15 @@ await context.route("**/*", (route) => {
   return route.abort();
 });
 await context.addInitScript((cfg) => { window.TICKET_OCR_CONFIG = cfg; }, OCR_CONFIG);
+// 공식 신고 화면 대신 쓰는 가짜 양식 (실제 화면의 칸 이름만 본뜸). 나중에 등록한 경로가 먼저 적용된다.
+const radios = (name, values) => values.map((v) => `<label><input type="radio" name="${name}" value="${v}">${v}</label>`).join("");
+const FAKE_OFFICIAL = `<!doctype html><meta charset="utf-8"><form id="accusationForm">
+${radios("SHOW_TYPE", ["S", "F", "M", "C", "E"])}<input name="TITLE"><input type="datetime-local" name="SHOW_DT"><input name="PAYMENT_ORG">
+${radios("PAY_SITE_TYPE_CD", ["J", "B", "D", "T", "S", "P"])}<input name="PAYMENT_USE"><input name="INVALID_SEL_CNT">
+<input type="datetime-local" name="INVALID_SEL_DT"><input name="SEAT_NUMBER">${radios("TICKET_SITE_CD", ["01", "02", "03", "04", "05", "06"])}
+<input name="ticketSiteText">${radios("INVALID_INFO_CD", ["01", "02"])}<input name="invalidInfoCd02_item">
+${radios("SEL_INFO_TYPE_CD", ["01", "04"])}<input name="selInfoTypeCd04_item"><textarea name="CONTENTS"></textarea></form>`;
+await context.route("https://ent.kocca.kr/**", (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: FAKE_OFFICIAL }));
 
 let gateFailures = 0;
 const summary = [];
@@ -184,6 +193,26 @@ for (const c of cases) {
       && !decodeURIComponent(href).includes("고척스카이돔") && mapRows > 10;
     console.log(`  ${okFlow ? "✓" : "✗"} 5·6단계: 초안 ${draft.length}자, 북마크릿 ${href.length}자, 대응표 ${mapRows}줄`);
     if (!okFlow) gateFailures++;
+
+    // [사이트 열기]로 연 공식 화면에서 북마크를 누르면, 붙여넣기 없이 이 화면에서 신고 내용을 받아 채운다
+    const [popup] = await Promise.all([page.waitForEvent("popup"), page.click("#openOfficialBtn")]);
+    await popup.waitForLoadState();
+    const dialogs = [];
+    popup.on("dialog", (d) => { dialogs.push(d.message()); d.dismiss().catch(() => {}); });
+    await popup.evaluate((code) => { (0, eval)(code); }, decodeURIComponent(href.slice("javascript:".length)));
+    await popup.waitForFunction(() => document.querySelector('[name="TITLE"]').value !== "", null, { timeout: 5000 }).catch(() => {});
+    await popup.waitForTimeout(300);
+    const off = await popup.evaluate(() => {
+      const v = (n) => document.querySelector(`[name="${n}"]`).value, c = (n) => (document.querySelector(`[name="${n}"]:checked`) || {}).value || "";
+      return { title: v("TITLE"), sale: v("PAYMENT_USE"), url: v("selInfoTypeCd04_item"), seller: v("invalidInfoCd02_item"), contents: v("CONTENTS"),
+               showType: c("SHOW_TYPE"), site: c("PAY_SITE_TYPE_CD") };
+    });
+    const okHandoff = off.title.length > 0 && off.sale === "250000" && off.url === "https://example.com/post/123" && off.seller.length > 0
+      && off.contents === draft && off.showType === "S" && off.site === "B"
+      && !dialogs.some((m) => /붙여넣어 주세요/.test(m)) && dialogs.some((m) => /채웠어요/.test(m));
+    console.log(`  ${okHandoff ? "✓" : "✗"} 사이트 열기 → 북마크: 붙여넣기 없이 채움 (공연명 ${off.title.slice(0, 20)}…, 판매가 ${off.sale}, 유형 ${off.showType}, 경로 ${off.site}) / 알림: ${dialogs.map((m) => m.split("\n")[0]).join(" | ")}`);
+    if (!okHandoff) gateFailures++;
+    await popup.close();
   }
   await page.close();
 }
